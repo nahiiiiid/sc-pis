@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SC-PIS • Compare</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- THEME VARIABLES: light = :root, dark = .dark -->
+  <style>
+    /* Light theme (default) */
+    :root{
+      --bg: #f8fafc;              /* page background */
+      --text: #0f172a;            /* main text */
+      --muted: #64748b;           /* muted text */
+      --card: #ffffff;            /* card backgrounds */
+      --card-contrast: rgba(0,0,0,0.05);
+      --input-bg: #ffffff;
+      --input-border: rgba(0,0,0,0.12);
+      --btn-bg: #111827;
+      --btn-text: #ffffff;
+      --ok: #065f46;
+      --bad: #7f1d1d;
+      --pre-bg: #f1f5f9;
+      --code-text: #0b1220;
+      --accent: #ef4444;
+    }
+
+    /* Dark theme */
+    .dark {
+      --bg: #0b1220;
+      --text: #cbd5e1;
+      --muted: #94a3b8;
+      --card: #0e1628;
+      --card-contrast: rgba(255,255,255,0.03);
+      --input-bg: #071022;
+      --input-border: rgba(255,255,255,0.12);
+      --btn-bg: #e2e8f0;   /* keep button light for contrast or invert if you want */
+      --btn-text: #0b1220;
+      --ok: #34d399;
+      --bad: #fecaca;
+      --pre-bg: #071226;
+      --code-text: #e6eef8;
+      --accent: #fb7185;
+    }
+
+    /* Apply tokens globally */
+    html, body { background: var(--bg); color: var(--text); }
+    .card { background: var(--card); box-shadow: 0 10px 20px var(--card-contrast); border-radius: 1rem; }
+    .btn {
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      border-radius: .75rem;
+      padding: .6rem 1rem;
+      display:inline-flex;
+      gap:.5rem;
+      align-items:center;
+      justify-content:center;
+    }
+    .btn:hover{ opacity: .95; }
+    .field {
+      background: var(--input-bg);
+      border: 1px solid var(--input-border);
+      border-radius: .75rem;
+      padding: .5rem .75rem;
+      width:100%;
+      color: var(--text);
+    }
+    .muted { color: var(--muted); }
+    .badge-ok { background: var(--ok); color: white; padding:.2rem .5rem; border-radius:.5rem; font-weight:600; }
+    .badge-bad { background: var(--bad); color: white; padding:.2rem .5rem; border-radius:.5rem; font-weight:600; }
+    pre { background: var(--pre-bg); color: var(--code-text); padding: .75rem; border-radius:.5rem; overflow:auto; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+    .sim   { background: rgba(239, 68, 68, .12); } /* small highlight; untouched */
+    .nonsim{ background: rgba(16, 185, 129, .08); }
+    /* small transitions for smoothness */
+    html { transition: background .15s ease, color .15s ease; }
+    .card, .btn, .field, pre { transition: background .12s ease, color .12s ease, border-color .12s ease; }
+  </style>
+</head>
+<body class="min-h-full">
+  <div class="max-w-5xl mx-auto p-6 space-y-6">
+    <div class="flex items-center justify-between">
+      <h1 class="text-3xl font-bold">Source Code Plagiarism Inspector</h1>
+
+      <!-- THEME TOGGLE -->
+      <button id="theme-toggle" class="btn" aria-label="Toggle theme" type="button" aria-pressed="false">
+        <span id="theme-icon" aria-hidden="true"></span>
+        <span class="sr-only">Toggle theme</span>
+      </button>
+    </div>
+
+    {% if error %}
+      <div class="p-3 rounded" style="background: rgba(250,224,224,0.9); color:#7f1d1d">{{ error }}</div>
+    {% endif %}
+
+    <form class="grid md:grid-cols-2 gap-6 card p-6" method="post" action="/compare" enctype="multipart/form-data">
+      <div>
+        <div class="text-sm font-semibold mb-2">Upload Files</div>
+        <div class="space-y-3">
+          <input class="field" type="file" name="file1" />
+          <input class="field" type="file" name="file2" />
+        </div>
+      </div>
+
+      <div>
+        <div class="text-sm font-semibold mb-2">Or Paste Code</div>
+        <div class="grid gap-3">
+          <textarea class="field h-36" name="code1" placeholder="Code A..."></textarea>
+          <textarea class="field h-36" name="code2" placeholder="Code B..."></textarea>
+        </div>
+      </div>
+
+      <div class="md:col-span-2 grid md:grid-cols-3 gap-4 items-end">
+        <div>
+          <label class="block text-sm font-medium mb-1">Similarity Method</label>
+          <select class="field" name="method">
+            <option value="hybrid" selected>Hybrid (Embedding + TF-IDF + Fingerprint)</option>
+            <option value="codebert">CodeBERT (Embedding)</option>
+            <option value="tfidf">TF-IDF</option>
+            <option value="fingerprint">Fingerprint</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Threshold (%)</label>
+          <input class="field" type="number" name="threshold" min="0" max="100" step="1" value="{{ (config.SIM_THRESHOLD*100)|int if config else 80 }}" oninput="this.value=Math.max(0, Math.min(100, this.value))" />
+          <div class="text-xs muted mt-1">Final score ≥ threshold → Suspicious</div>
+        </div>
+        <div class="md:pt-6"><button class="btn w-full">Compare</button></div>
+      </div>
+      <div class="text-xs muted md:col-span-2">Supported: {{ ', '.join(config.ALLOWED_EXTENSIONS) if config else '' }}</div>
+    </form>
+  </div>
+
+  <script>
+    (function(){
+      const key = 'theme'; // 'light' or 'dark'
+      const btn = document.getElementById('theme-toggle');
+      const icon = document.getElementById('theme-icon');
+
+      function prefersDark(){ return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches; }
+      function getTheme(){ const t = localStorage.getItem(key); if(t === 'dark' || t === 'light') return t; return prefersDark() ? 'dark' : 'light'; }
+
+      function apply(theme){
+        if(theme === 'dark'){ document.documentElement.classList.add('dark'); btn.setAttribute('aria-pressed','true'); }
+        else { document.documentElement.classList.remove('dark'); btn.setAttribute('aria-pressed','false'); }
+        updateIcon(theme);
+      }
+
+      function updateIcon(theme){
+        if(theme === 'dark'){
+          icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v1m0 16v1m8.66-10H21M3 12H4.34M18.36 5.64l-.7.7M6.34 17.66l-.7.7M18.36 18.36l-.7-.7M6.34 6.34l-.7-.7M12 7a5 5 0 100 10 5 5 0 000-10z"/></svg>';
+        } else {
+          icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21.64 13a9 9 0 11-9.9-9.9 7 7 0 109.9 9.9z"/></svg>';
+        }
+      }
+
+      function toggle(){
+        const now = getTheme() === 'dark' ? 'light' : 'dark';
+        localStorage.setItem(key, now);
+        apply(now);
+      }
+
+      apply(getTheme());
+      btn.addEventListener('click', toggle);
+
+      // if OS changes, follow it only if user didn't choose explicitly
+      try {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+          if(!localStorage.getItem(key)) apply(e.matches ? 'dark' : 'light');
+        });
+      } catch(e) {}
+    })();
+  </script>
+</body>
+</html>
